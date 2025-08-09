@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Love Catcher — For Len</title>
+<style>
+  :root{
+    --bg1:#fff6f8;
+    --panel:#fff;
+    --soft1:#ffdfe8;
+    --accent:#ff6b8a;
+    --muted:#6b4b5a;
+  }
+  html,body{height:100%;margin:0;font-family:Arial,Helvetica,sans-serif;background:linear-gradient(180deg,#fff6f8,#ffeef4);}
+  .centerScreen{height:100vh;display:flex;align-items:center;justify-content:center;}
+  /* Password screen */
+  #pwScreen{display:flex;flex-direction:column;align-items:center;gap:12px}
+  input.pt{padding:10px;border-radius:10px;border:1px solid #ffd0dd;background:#fff;width:260px;text-align:center;font-size:16px}
+  button.pwBtn{padding:10px 16px;border-radius:10px;border:none;background:var(--accent);color:white;font-weight:700;cursor:pointer}
+  button.pwBtn:active{transform:translateY(1px)}
+  /* Game area */
+  #gameWrap{display:none;flex-direction:column;align-items:center;gap:10px;padding:12px}
+  canvas{border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,0.12);width:calc(min(920px,95vw));height:calc(min(72vh,720px));background:linear-gradient(180deg,#fff8fb,#fff0f5)}
+  #hud{color:var(--muted);font-weight:700}
+  /* popup center */
+  .overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:60;pointer-events:none}
+  .modal{pointer-events:auto;background:var(--panel);padding:18px;border-radius:12px;box-shadow:0 12px 36px rgba(0,0,0,0.16);width:86%;max-width:360px;text-align:center}
+  .modal h2{margin:0 0 10px;color:var(--muted)}
+  .modal p{margin:0 0 12px;color:#444}
+  .btn{padding:10px 14px;border-radius:10px;border:none;background:var(--accent);color:white;font-weight:700;cursor:pointer}
+  .btn.secondary{background:#e8e8e8;color:#333}
+  #countdownBig{font-size:48px;color:var(--accent);font-weight:900}
+  /* mobile controls */
+  #mobileCtr{position:fixed;bottom:14px;left:12px;right:12px;display:flex;justify-content:space-between;gap:12px;pointer-events:none;z-index:55}
+  .ctrBtn{pointer-events:auto;border-radius:12px;border:none;padding:10px 14px;background:linear-gradient(180deg,#ffd1df,#ff8aa9);color:white;font-weight:800;font-size:18px}
+  @media(min-width:760px){ #mobileCtr{display:none} }
+  /* final overlay */
+  #finalModal .modal{background:linear-gradient(180deg,#ff6f91,#ff4e7a);color:white}
+</style>
+</head>
+<body>
+
+<!-- PASSWORD -->
+<div id="pwScreen" class="centerScreen">
+  <div style="text-align:center">
+    <h1 style="color:var(--muted)">For Len Lee ❤️</h1>
+    <p style="color:#6b4b5a;margin-bottom:8px">Enter password to open (ask Aoi)</p>
+    <input id="pwInput" class="pt" placeholder="Password" type="password" />
+    <div style="display:flex;justify-content:center;margin-top:8px">
+      <button class="pwBtn" onclick="checkPassword()">Enter</button>
+    </div>
+    <small style="display:block;margin-top:8px;color:#8a6a78">Tip: use the exact password</small>
+  </div>
+</div>
+
+<!-- GAME -->
+<div id="gameWrap" style="display:none;flex-direction:column;align-items:center;">
+  <canvas id="canvas"></canvas>
+  <div id="hud">Score: <span id="score">0</span> &nbsp; • &nbsp; Catch 10 gifts</div>
+</div>
+
+<!-- Center message popup -->
+<div id="msgOverlay" class="overlay" style="display:none;background:rgba(0,0,0,0.24)">
+  <div class="modal" id="msgModal" role="dialog">
+    <h2 id="msgTitle">Message</h2>
+    <p id="msgBody"></p>
+    <div style="height:10px"></div>
+    <button id="okBtn" class="btn">OK</button>
+    <div id="countdownBig" style="display:none;margin-top:10px"></div>
+  </div>
+</div>
+
+<!-- Proposal popup (persistent until YES) -->
+<div id="propOverlay" class="overlay" style="display:none;background:rgba(0,0,0,0.28)">
+  <div class="modal" id="propModal" role="dialog">
+    <h2>🎁 Will you be my girlfriend? ❤️</h2>
+    <p>Please say YES 💕</p>
+    <div style="display:flex;gap:10px;justify-content:center;margin-top:8px">
+      <button id="yesBtn" class="btn">YES</button>
+      <button id="noBtn" class="btn secondary">NO</button>
+    </div>
+  </div>
+</div>
+
+<!-- Final modal after YES -->
+<div id="finalModal" class="overlay" style="display:none;background:rgba(0,0,0,0.22)">
+  <div class="modal">
+    <h2>Thank you ❤️</h2>
+    <p>I love you — I will do better and prove it. 💖</p>
+  </div>
+</div>
+
+<!-- Mobile on-screen controls -->
+<div id="mobileCtr">
+  <button id="leftBtn" class="ctrBtn">◀</button>
+  <button id="rightBtn" class="ctrBtn">▶</button>
+</div>
+
+<script>
+/* --------------- PASSWORD --------------- */
+const PASSWORD = "iloveyou";
+function checkPassword(){
+  const v = document.getElementById('pwInput').value.trim();
+  if(v === PASSWORD){
+    document.getElementById('pwScreen').style.display = 'none';
+    document.getElementById('gameWrap').style.display = 'flex';
+    initGame();
+  } else {
+    alert('Wrong password 😢');
+  }
+}
+
+/* --------------- GAME SETUP --------------- */
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+let cw, ch;
+
+function fitCanvas(){
+  const maxW = Math.min(window.innerWidth * 0.95, 920);
+  const maxH = Math.min(window.innerHeight * 0.78, 720);
+  canvas.width = Math.round(maxW);
+  canvas.height = Math.round(maxH);
+  cw = canvas.width; ch = canvas.height;
+}
+window.addEventListener('resize', fitCanvas);
+
+let cart = { w: 86, h:46, x:0, y:0 };
+let gifts = []; // small gifts
+let bigGift = null;
+let score = 0;
+let caughtCount = 0; // counts caught small gifts; big gift triggers proposal
+let paused = false;
+let stopped = false; // after yes
+const MAX_CONCURRENT = 4;
+const TOTAL_TO_CATCH = 10; // 10th triggers big gift
+let spawnTimer = null;
+
+/* 9 unique messages for small gifts (10th is big gift proposal) */
+let messages = [
+  "I love youuu baby ❤️",
+  "Sorry that I hurt you 😔",
+  "Promise I will change 💕",
+  "I'll prove it to you every day 💖",
+  "You are the best thing in my life 🌸",
+  "Don't leave me baby 💞",
+  "You are my all in all 💗",
+  "I miss your smile every day 😊",
+  "I'll love you forever 💌"
+];
+// picks and removes unique
+function getUniqueMsg(){
+  if(messages.length === 0) return "I love you ❤️";
+  const idx = Math.floor(Math.random()*messages.length);
+  return messages.splice(idx,1)[0];
+}
+
+/* ---------- init ---------- */
+function initGame(){
+  fitCanvas();
+  cart.x = (cw - cart.w)/2;
+  cart.y = ch - cart.h - 12;
+  score = 0; caughtCount = 0; stopped = false;
+  document.getElementById('score').innerText = score;
+  attachControls();
+  startSpawning();
+  requestAnimationFrame(loop);
+}
+
+/* ---------- spawn logic (space gifts apart) ---------- */
+function spawnSmall(){
+  if(paused || stopped) return;
+  if(gifts.length >= MAX_CONCURRENT) return;
+  const size = Math.max(28, Math.round(cw*0.045));
+  // find x that's spaced out
+  let x, tries=0, ok;
+  do {
+    x = Math.random() * (cw - size - 20) + 10;
+    ok = true;
+    for(const g of gifts){
+      if(Math.abs(g.x - x) < size*1.6) { ok=false; break; }
+    }
+    tries++;
+  } while(!ok && tries < 12);
+  gifts.push({ x, y: -size-8, size, dy: 2 + Math.random()*1.4, big:false });
+}
+
+function spawnBig(){
+  const size = Math.max(56, Math.round(cw*0.12));
+  const x = Math.random() * (cw - size - 20) + 10;
+  bigGift = { x, y: -size-12, size, dy: 2.0 + Math.random()*0.6, big:true };
+}
+
+/* ---------- drawing ---------- */
+function drawCart(){
+  // soft rounded cart
+  ctx.fillStyle = "#ffdfe8"; // pastel body
+  roundRect(ctx, cart.x, cart.y, cart.w, cart.h, 10);
+  // accent rectangle
+  ctx.fillStyle = "#ff7aa2";
+  roundRect(ctx, cart.x+8, cart.y+8, cart.w-16, cart.h-18, 8);
+  // small white heart
+  ctx.fillStyle = "#fff";
+  ctx.font = `${Math.max(18, Math.round(cart.h*0.45))}px sans-serif`;
+  ctx.fillText("❤", cart.x + cart.w/2 - 10, cart.y + cart.h/2 + 8);
+  // wheels
+  ctx.fillStyle = "#7a5a62";
+  ctx.beginPath();
+  ctx.arc(cart.x + 18, cart.y + cart.h + 10, 10, 0, Math.PI*2);
+  ctx.arc(cart.x + cart.w - 18, cart.y + cart.h + 10, 10, 0, Math.PI*2);
+  ctx.fill();
+}
+
+function drawGift(g){
+  // box pastel
+  ctx.fillStyle = g.big ? "#ffb3c7" : "#ffe0f0";
+  ctx.fillRect(g.x, g.y, g.size, g.size);
+  // ribbon
+  ctx.fillStyle = "#ff6b8a";
+  ctx.fillRect(g.x + g.size/2 - g.size*0.06, g.y + 6, g.size*0.12, g.size - 12);
+  ctx.fillRect(g.x + 6, g.y + g.size/2 - g.size*0.06, g.size - 12, g.size*0.12);
+  // small icon
+  ctx.fillStyle = "#fff";
+  ctx.font = `${Math.max(12, Math.round(g.size*0.34))}px sans-serif`;
+  const icon = g.big ? "💍" : "❤";
+  ctx.fillText(icon, g.x + g.size/2 - (g.size*0.18), g.y + g.size/2 + (g.size*0.12));
+}
+
+function drawBgDecor(){
+  // faint hearts
+  ctx.globalAlpha = 0.12;
+  ctx.fillStyle = "#fff";
+  heart(ctx, cw*0.12, ch*0.08, 18);
+  heart(ctx, cw*0.28, ch*0.12, 26);
+  heart(ctx, cw*0.78, ch*0.09, 20);
+  ctx.globalAlpha = 1;
+}
+
+function roundRect(c,x,y,w,h,r){
+  c.beginPath();
+  c.moveTo(x+r,y);
+  c.arcTo(x+w,y,x+w,y+h,r);
+  c.arcTo(x+w,y+h,x,y+h,r);
+  c.arcTo(x,y+h,x,y,r);
+  c.arcTo(x,y,x+w,y,r);
+  c.closePath();
+  c.fill();
+}
+
+/* heart draw helper */
+function heart(c,x,y,size){
+  c.beginPath();
+  const topCurveHeight = size*0.3;
+  c.moveTo(x, y + topCurveHeight);
+  c.bezierCurveTo(x, y, x - size/2, y, x - size/2, y + topCurveHeight);
+  c.bezierCurveTo(x - size/2, y + (size/2), x, y + (size/1.1), x, y + size);
+  c.bezierCurveTo(x, y + (size/1.1), x + size/2, y + (size/2), x + size/2, y + topCurveHeight);
+  c.bezierCurveTo(x + size/2, y, x, y, x, y + topCurveHeight);
+  c.fill();
+}
+
+/* ---------- collision ---------- */
+function caught(obj){
+  const cartTop = cart.y;
+  const cartLeft = cart.x;
+  const cartRight = cart.x + cart.w;
+  const objBottom = obj.y + obj.size;
+  const objLeft = obj.x;
+  const objRight = obj.x + obj.size;
+  return (objBottom >= cartTop && objLeft < cartRight && objRight > cartLeft);
+}
+
+/* ---------- popup management ---------- */
+const msgOverlay = document.getElementById('msgOverlay');
+const msgBody = document.getElementById('msgBody');
+const okBtn = document.getElementById('okBtn');
+const countdownBig = document.getElementById('countdownBig');
+
+okBtn.addEventListener('click', ()=> {
+  // start 3..2..1 countdown inside same modal
+  okBtn.disabled = true;
+  countdownBig.style.display = 'block';
+  let n = 3;
+  countdownBig.textContent = n;
+  msgBody.style.display = 'none';
+  const t = setInterval(()=>{
+    n--;
+    if(n > 0) countdownBig.textContent = n;
+    else {
+      clearInterval(t);
+      countdownBig.style.display = 'none';
+      msgBody.style.display = 'block';
+      msgOverlay.style.display = 'none';
+      okBtn.disabled = false;
+      paused = false;
+    }
+  },1000);
+});
+
+function showCenterMessage(text){
+  paused = true;
+  msgBody.style.display = 'block';
+  countdownBig.style.display = 'none';
+  msgBody.textContent = text;
+  msgOverlay.style.display = 'flex';
+}
+
+/* --------- proposal modal logic --------- */
+const propOverlay = document.getElementById('propOverlay');
+const yesBtn = document.getElementById('yesBtn');
+const noBtn = document.getElementById('noBtn');
+const finalOverlay = document.getElementById('finalModal');
+
+yesBtn.addEventListener('click', ()=> {
+  propOverlay.style.display = 'none';
+  finalOverlay.style.display = 'flex';
+  paused = true; stopped = true;
+  // clear arrays
+  gifts = []; bigGift = null;
+  document.getElementById('score').innerText = score;
+});
+noBtn.addEventListener('click', ()=>{
+  // keep showing the proposal until yes
+  propOverlay.style.display = 'none';
+  setTimeout(()=> { if(!stopped) propOverlay.style.display = 'flex'; }, 200);
+});
+
+/* ---------- main loop ---------- */
+function loop(){
+  if(stopped) return;
+  if(!paused){
+    // clear
+    ctx.clearRect(0,0,cw,ch);
+    drawBgDecor();
+    // update gifts
+    for(let i=gifts.length-1;i>=0;i--){
+      const g = gifts[i];
+      g.y += g.dy;
+      drawGift(g);
+      if(caught(g)){
+        gifts.splice(i,1);
+        caughtCount++;
+        // small gift caught
+        const text = getUniqueMsg();
+        score++;
+        document.getElementById('score').innerText = score;
+        showCenterMessage(text);
+        // if caughtCount reaches TOTAL_TO_CATCH - 1, prepare big gift to spawn next
+        if(caughtCount >= TOTAL_TO_CATCH - 1 && !bigGift){
+          // spawn big shortly so player sees last message
+          setTimeout(()=>{ spawnBig(); }, 700);
+        }
+      } else if(g.y > ch + 60){
+        // missed - remove (no popup)
+        gifts.splice(i,1);
+      }
+    }
+    // big gift logic
+    if(bigGift){
+      bigGift.y += bigGift.dy;
+      drawGift(bigGift);
+      if(caught(bigGift)){
+        // show proposal
+        bigGift = null;
+        paused = true;
+        propOverlay.style.display = 'flex';
+      } else if(bigGift.y > ch + 120){
+        bigGift = null;
+      }
+    }
+    // draw cart last so it's on top
+    drawCart();
+    // cart boundaries
+    if(cart.x < 8) cart.x = 8;
+    if(cart.x + cart.w > cw - 8) cart.x = cw - cart.w - 8;
+  }
+  requestAnimationFrame(loop);
+}
+
+/* ---------- controls: mouse/touch/keyboard + mobile buttons ---------- */
+let isTouching = false;
+function attachControls(){
+  // mouse move
+  window.addEventListener('mousemove', (e)=>{
+    if(paused || stopped) return;
+    // move cart center to pointer but keep within canvas area
+    const rect = canvas.getBoundingClientRect();
+    if(e.clientX >= rect.left && e.clientX <= rect.right){
+      cart.x = (e.clientX - rect.left) - cart.w/2;
+    }
+  });
+  // touch move
+  window.addEventListener('touchmove', (e)=>{
+    if(paused || stopped) return;
+    const t = e.touches[0];
+    const rect = canvas.getBoundingClientRect();
+    if(t.clientX >= rect.left && t.clientX <= rect.right){
+      cart.x = (t.clientX - rect.left) - cart.w/2;
+    }
+  }, {passive:true});
+  // keyboard
+  window.addEventListener('keydown', (e)=>{
+    if(paused || stopped) return;
+    if(e.key === 'ArrowLeft') cart.x -= Math.max(18, Math.round(cw*0.05));
+    if(e.key === 'ArrowRight') cart.x += Math.max(18, Math.round(cw*0.05));
+  });
+  // mobile buttons
+  const leftBtn = document.getElementById('leftBtn');
+  const rightBtn = document.getElementById('rightBtn');
+  let leftDown=false,rightDown=false;
+  leftBtn.addEventListener('touchstart', (e)=>{ e.preventDefault(); leftDown=true; });
+  leftBtn.addEventListener('touchend', (e)=>{ e.preventDefault(); leftDown=false; });
+  rightBtn.addEventListener('touchstart', (e)=>{ e.preventDefault(); rightDown=true; });
+  rightBtn.addEventListener('touchend', (e)=>{ e.preventDefault(); rightDown=false; });
+  // loop for holds
+  (function mobileLoop(){
+    if(!paused && !stopped){
+      if(leftDown) cart.x -= Math.max(10, Math.round(cw*0.04));
+      if(rightDown) cart.x += Math.max(10, Math.round(cw*0.04));
+    }
+    setTimeout(mobileLoop, 80);
+  })();
+}
+
+/* ---------- spawn timer ---------- */
+function startSpawning(){
+  if(spawnTimer) clearInterval(spawnTimer);
+  spawnTimer = setInterval(()=> {
+    // keep up to MAX_CONCURRENT gifts (not counting bigGift)
+    const cur = gifts.length + (bigGift ? 1 : 0);
+    if(cur < MAX_CONCURRENT){
+      spawnSmall();
+      // sometimes spawn extra one to reach 3-4
+      if(Math.random() < 0.28 && gifts.length < MAX_CONCURRENT) spawnSmall();
+    }
+  }, 1100);
+}
+
+/* ---------- helpers ---------- */
+function getUniqueMsg(){
+  return getUniqueMsg; // placeholder to be replaced
+}
+/* We replaced above with the messages array helper function earlier — redefine properly */
+function getUniqueMsg(){
+  // If no messages left, fallback
+  if(typeof window.__msgCache === 'undefined'){
+    window.__msgCache = [];
+  }
+  // Use earlier function getUniqueMsg? avoid name clash: use getUniqueMsgFromList
+  return getUniqueMsgFromList();
+}
+function getUniqueMsgFromList(){
+  if(messages.length === 0) return "I love you ❤️";
+  const idx = Math.floor(Math.random()*messages.length);
+  return messages.splice(idx,1)[0];
+}
+
+/* start everything when password accepted (initGame called earlier) */
+/* Start the main animation loop only once initGame triggers it */
+
+/* ---------- start placeholder (if pw bypassed in dev) ---------- */
+// no automatic start; it's triggered by checkPassword->initGame
+
+</script>
+</body>
+</html>
